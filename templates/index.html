@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تبدیل صوت به متن (Whisper AI)</title>
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.0.3/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    <style>
+        * { box-sizing: border-box; font-family: 'Vazirmatn', Tahoma, sans-serif; }
+        body { background: linear-gradient(135deg, #1e1e2f, #12121c); color: #fff; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .container { background: rgba(30, 30, 47, 0.8); backdrop-filter: blur(10px); padding: 40px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); width: 100%; max-width: 700px; text-align: center; }
+        h1 { color: #4facfe; margin-bottom: 30px; font-size: 24px; }
+        
+        .settings { display: flex; gap: 15px; margin-bottom: 20px; justify-content: center; }
+        select { padding: 10px; border-radius: 8px; border: 1px solid #3a3a55; background: #1e1e2f; color: #fff; font-family: inherit; outline: none; }
+        
+        .upload-area { border: 2px dashed #4facfe; border-radius: 12px; padding: 30px; margin-bottom: 20px; cursor: pointer; transition: 0.3s; background: rgba(79, 172, 254, 0.05); }
+        .upload-area:hover { background: rgba(79, 172, 254, 0.1); }
+        input[type="file"] { display: none; }
+        
+        .btn { background: linear-gradient(90deg, #4facfe, #00f2fe); color: #12121c; border: none; padding: 15px; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.3s; }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(79, 172, 254, 0.4); }
+        .btn:disabled { background: #555; cursor: not-allowed; transform: none; box-shadow: none; color: #888; }
+        
+        .result-box { margin-top: 20px; text-align: right; display: none; }
+        textarea { width: 100%; height: 150px; padding: 15px; border-radius: 10px; border: 1px solid #4facfe; background: #12121c; color: #fff; font-family: inherit; font-size: 15px; line-height: 1.6; outline: none; resize: vertical; }
+        
+        .loading { display: none; margin-top: 20px; color: #ffc107; }
+        .spinner { border: 4px solid rgba(255,255,255,0.1); border-top: 4px solid #ffc107; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 0 auto 10px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .file-name { margin-top: 10px; color: #00f2fe; font-size: 14px; }
+        .status-msg { color: #ff5252; margin-top: 15px; font-size: 14px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎙️ تبدیل صوت به متن با هوش مصنوعی</h1>
+        
+        <div class="settings">
+            <select id="language">
+                <option value="auto">تشخیص خودکار زبان</option>
+                <option value="fa">فارسی</option>
+                <option value="en">انگلیسی</option>
+            </select>
+            <select id="model_size">
+                <option value="tiny">مدل سریع (Tiny)</option>
+                <option value="base" selected>مدل دقیق (Base)</option>
+                <option value="small">مدل فوق دقیق (Small)</option>
+            </select>
+        </div>
+
+        <label for="file-input" class="upload-area" id="drop-zone">
+            <div style="font-size: 40px; margin-bottom: 10px;">📁</div>
+            <div>برای انتخاب فایل صوتی کلیک کنید یا فایل را اینجا بکشید</div>
+            <div class="file-name" id="file-name"></div>
+            <input type="file" id="file-input" accept="audio/*">
+        </label>
+
+        <button class="btn" id="submit-btn" disabled>شروع تبدیل به متن</button>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <div>در حال پردازش با هوش مصنوعی... (بار اول کمی طول می‌کشد)</div>
+        </div>
+
+        <div class="status-msg" id="status-msg"></div>
+
+        <div class="result-box" id="result-box">
+            <h3 style="color: #4facfe; margin-bottom: 10px;">متن استخراج شده:</h3>
+            <textarea id="result-text" readonly></textarea>
+            <button class="btn" style="margin-top: 10px; background: #4caf50; color: white;" onclick="copyText()">📋 کپی متن</button>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('file-input');
+        const fileNameDisplay = document.getElementById('file-name');
+        const submitBtn = document.getElementById('submit-btn');
+        const loading = document.getElementById('loading');
+        const resultBox = document.getElementById('result-box');
+        const resultText = document.getElementById('result-text');
+        const statusMsg = document.getElementById('status-msg');
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                fileNameDisplay.innerText = "انتخاب شد: " + e.target.files[0].name;
+                submitBtn.disabled = false;
+            }
+        });
+
+        submitBtn.addEventListener('click', async () => {
+            if (!fileInput.files.length) return;
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('language', document.getElementById('language').value);
+            formData.append('model_size', document.getElementById('model_size').value);
+
+            submitBtn.disabled = true;
+            loading.style.display = 'block';
+            resultBox.style.display = 'none';
+            statusMsg.innerText = '';
+
+            try {
+                const response = await fetch('/api/transcribe', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.status === 'success') {
+                    resultText.value = data.text;
+                    resultBox.style.display = 'block';
+                } else {
+                    statusMsg.innerText = 'خطا: ' + data.message;
+                }
+            } catch (error) {
+                statusMsg.innerText = 'خطا در ارتباط با سرور!';
+            } finally {
+                loading.style.display = 'none';
+                submitBtn.disabled = false;
+            }
+        });
+
+        function copyText() {
+            resultText.select();
+            document.execCommand('copy');
+            alert('متن با موفقیت کپی شد!');
+        }
+    </script>
+</body>
+</html>
